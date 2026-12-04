@@ -16,7 +16,7 @@ HDFS_CLI = "/opt/hadoop-3.5.0/bin/hdfs"
 HADOOP_CLI = "/opt/hadoop-3.5.0/bin/hadoop"
 JAR_PATH = "/opt/hadoop-jobs/hadoop-example-1.0-prod.jar"
 HDFS_EXPORT = "/user/airflow/fluent_bit_logs.jsonl"
-LOGGER = logging.getLogger(__name__)
+log = logging.getLogger(__name__)
 
 
 with DAG(
@@ -27,7 +27,7 @@ with DAG(
     catchup=False,
     max_active_runs=1,
     default_args={"retries": 1, "retry_delay": timedelta(minutes=1)},
-    tags=["cassandra", "hdfs", "hadoop"],
+    tags=["cassandra", "hdfs", "hadoop", "custom"],
 ) as dag:
 
     @task
@@ -65,7 +65,7 @@ with DAG(
             shutil.rmtree(directory, ignore_errors=True)
             raise
 
-        LOGGER.info("Extracted %d logs from Cassandra", row_count)
+        log.info("Extracted %d logs from Cassandra", row_count)
         return str(local_export)
 
     @task
@@ -75,13 +75,13 @@ with DAG(
             check=True,
         )
         shutil.rmtree(Path(local_export).parent, ignore_errors=True)
-        LOGGER.info("Uploaded logs to %s", HDFS_EXPORT)
+        log.info("Uploaded logs to %s", HDFS_EXPORT)
         return HDFS_EXPORT
 
     @task
     def run_hadoop_job(hdfs_export: str) -> str:
         output = f"/user/airflow/hostname-counts/{uuid4().hex}"
-        LOGGER.info("Writing hostname counts to %s", output)
+        log.info("Writing hostname counts to %s", output)
         subprocess.run(
             [HADOOP_CLI, "jar", JAR_PATH, hdfs_export, output],
             check=True,
