@@ -1,10 +1,13 @@
 """Count Fluent Bit log lines mentioning each erbox host."""
 
 import argparse
+import logging
+import sys
 
 from pyspark.sql import SparkSession, functions as F
 
 HOSTS = ("erbox-1", "erbox-2", "erbox-3")
+log = logging.getLogger(__name__)
 
 
 def main():
@@ -27,10 +30,11 @@ def main():
         counts = log_data.agg(
             *(F.count(F.when(F.col("value").contains(host), 1)) for host in HOSTS)
         ).first()
-        print(":".join(str(count) for count in counts))
+        log.info("%s", ":".join(str(count) for count in counts))
     finally:
         spark.stop()
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
     main()
