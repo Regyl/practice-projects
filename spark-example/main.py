@@ -26,9 +26,12 @@ def fetch_all(readers: Readers) -> Iterator[tuple[str, Future[list[Post]]]]:
 
 def run(repository: PostRepository, telegram: TelegramClient | None, readers: Readers) -> set[str]:
     failed = set()
+    fetched_urls: dict[str, list[str]] = {}
     for source, future in fetch_all(readers):
         try:
             posts = future.result()
+            if telegram:
+                fetched_urls[source] = [post.url for post in posts]
             added = repository.save(source, posts)
             log.info("%s: fetched %d, saved %d", source, len(posts), added)
         except Exception:
@@ -38,7 +41,7 @@ def run(repository: PostRepository, telegram: TelegramClient | None, readers: Re
     if telegram:
         for source in readers:
             try:
-                for post in repository.pending(source):
+                for post in repository.pending(source, fetched_urls.get(source, ())):
                     telegram.send(post)
                     repository.mark_sent(post)
             except TelegramRateLimitError:

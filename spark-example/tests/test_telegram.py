@@ -48,14 +48,35 @@ def test_long_rate_limit_defers_delivery(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_transport_error_does_not_expose_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    waited = []
+
     def endpoint(request: Request, timeout: float) -> NoReturn:
         raise URLError(request.full_url)
 
     monkeypatch.setattr("client.telegram.urlopen", endpoint)
+    monkeypatch.setattr("client.telegram.sleep", waited.append)
     with pytest.raises(TelegramDeliveryError) as raised:
         TelegramClient("test-token", "test-chat").send(POST)
+    assert waited == [30]
     assert "test-token" not in str(raised.value)
     assert raised.value.__suppress_context__
+
+
+def test_unconfirmed_delivery_then_success(monkeypatch: pytest.MonkeyPatch) -> None:
+    responses = iter([b'invalid JSON', b'{"ok": true}'])
+    waited = []
+
+    def endpoint(request: Request, timeout: float) -> io.BytesIO:
+        response = io.BytesIO(next(responses))
+        response.status = 200
+        return response
+
+    monkeypatch.setattr("client.telegram.urlopen", endpoint)
+    monkeypatch.setattr("client.telegram.sleep", waited.append)
+
+    TelegramClient("test-token", "test-chat").send(POST)
+
+    assert waited == [30]
 
 
 def test_preflight_config(monkeypatch: pytest.MonkeyPatch) -> None:

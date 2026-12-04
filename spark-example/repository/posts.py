@@ -41,39 +41,32 @@ def connect() -> Iterator[PostRepository]:
 class PostRepository:
     def __init__(self, session: Session) -> None:
         self.session = session
-        self.lookup = session.prepare("SELECT DISTINCT initialized, source FROM posts WHERE source = ?")
         self.insert = session.prepare(
             "INSERT INTO posts (source, url, title, discovered_at, notification_state) "
-            "VALUES (?, ?, ?, ?, ?) IF NOT EXISTS"
+            "VALUES (?, ?, ?, ?, 'pending') IF NOT EXISTS"
         )
-        self.initialize = session.prepare("UPDATE posts SET initialized = true WHERE source = ?")
         self.select_pending = session.prepare(
-            "SELECT url, title FROM posts WHERE source = ? AND notification_state = 'pending' ALLOW FILTERING"
+            "SELECT title, notification_state FROM posts WHERE source = ? AND url = ?"
         )
         self.sent = session.prepare(
             "UPDATE posts SET notification_state = 'sent' WHERE source = ? AND url = ?"
         )
 
     def save(self, source: str, posts: Iterable[Post]) -> int:
-        row = self.session.execute(self.lookup, (source,)).one()
-        initialized = bool(row and row.initialized)
-        state = "pending" if initialized else "baseline"
         discovered_at = datetime.now(timezone.utc)
         added = 0
         for post in posts:
             result = self.session.execute(
-                self.insert, (source, post.url, post.title, discovered_at, state)
+                self.insert, (source, post.url, post.title, discovered_at)
             )
             added += int(result.was_applied)
-        if not initialized:
-            self.session.execute(self.initialize, (source,))
         return added
 
-    def pending(self, source: str) -> Iterator[Post]:
-        statement = self.select_pending.bind((source,))
-        statement.fetch_size = 100
-        for row in self.session.execute(statement):
-            yield Post(source, row.url, row.title)
+    def pending(self, source: str, urls: Iterable[str]) -> Iterator[Post]:
+        for url in dict.fromkeys(urls):
+            row = self.session.execute(self.select_pending, (source, url)).one()
+            if row is not None and row.notification_state == "pending":
+                yield Post(source, url, row.title)
 
     def mark_sent(self, post: Post) -> None:
         self.session.execute(self.sent, (post.source, post.url))

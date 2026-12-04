@@ -1,4 +1,4 @@
-"""Telegram Bot API delivery with bounded rate-limit retries."""
+"""Telegram Bot API delivery with bounded retries."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from exception.telegram import TelegramDeliveryError, TelegramRateLimitError
 from model.post import Post
 
 MAX_RATE_LIMIT_WAIT = 30
+DELIVERY_RETRY_DELAY = 30
 MAX_MESSAGE_LENGTH = 4096
 
 
@@ -66,7 +67,9 @@ class TelegramClient:
                 raise TelegramDeliveryError(f"Telegram rejected delivery (HTTP {status})")
             except (URLError, TimeoutError, OSError, ValueError, AttributeError):
                 # Transport exceptions may include the URL, which contains the token.
-                raise TelegramDeliveryError("Telegram delivery could not be confirmed") from None
+                if attempt == 1:
+                    raise TelegramDeliveryError("Telegram delivery could not be confirmed") from None
+                sleep(DELIVERY_RETRY_DELAY)
 
     @staticmethod
     def _request(request: Request) -> tuple[int, _TelegramResponse]:

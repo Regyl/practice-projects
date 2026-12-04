@@ -1,5 +1,0 @@
-client
-exception
-main
-model
-repository

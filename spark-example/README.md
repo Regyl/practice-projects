@@ -4,8 +4,7 @@ This one-shot batch reads Inside Java, Netflix TechBlog, LinkedIn Engineering,
 Confluent Developer Blog, Apache Flink, Apache Spark, Python.org, PostgreSQL,
 ClickHouse Engineering, Redis, Apache Airflow, and Spotify Engineering.
 The YARN driver fetches the listings concurrently and stores posts in Cassandra
-by source and URL. The first successful ingestion for each source seeds a silent
-baseline. Later discoveries are saved before Telegram delivery.
+by source and URL. Every new post is saved as pending before Telegram delivery.
 
 ## Cassandra
 
@@ -56,10 +55,10 @@ locally with `python3 main.py --check-sources` after installing runtime dependen
 
 Run one batch at a time for the shared keyspace and Telegram destination.
 A publisher's initial listing may contain historical entries, especially on
-the Airflow announcements page. Those entries are saved silently with the baseline.
+the Airflow announcements page. Newly saved entries are eligible for delivery.
 A failed source does not prevent other sources from being saved. The job reports
 failures through a nonzero exit status. Pending notifications survive failed
-runs and remain eligible even after posts leave the publisher's listing.
+runs and are retried when the same URL appears in a subsequent publisher fetch.
 A successful send followed by an unconfirmed response or a failed Cassandra
 update can result in a duplicate message on the next run. Use the YARN logs
 to identify the sources and stages that failed.

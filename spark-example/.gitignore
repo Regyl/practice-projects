@@ -3,3 +3,5 @@ fluent_bit_logs.jsonl
 .pytest_cache/
 __pycache__/
 .env
+build/
+spark_news_reader.egg-info/
