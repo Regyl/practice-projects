@@ -1,19 +1,21 @@
 """Shared transport and normalization for publisher listings."""
 
 from collections.abc import Callable, Iterable, Iterator
+from datetime import datetime
 from time import sleep
 from urllib.error import HTTPError, URLError
 from urllib.parse import unquote_plus, urljoin, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 
 from model.post import Post
 
 USER_AGENT = "YarnNewsReader/1.0"
 RETRYABLE = {408, 429, 500, 502, 503, 504}
 MAX_BYTES = 16 * 1024 * 1024
+MAX_POSTS = 5
 TRACKING = {"fbclid", "gclid", "mc_cid", "mc_eid"}
 ListingEntry = tuple[str | None, str | None]
 
@@ -76,6 +78,20 @@ def links(document: BeautifulSoup, selector: str) -> Iterator[ListingEntry]:
         yield anchor.get("href"), anchor.get_text(" ", strip=True)
 
 
+def newest_first(entries: Iterable[tuple[ListingEntry, Tag | None]]) -> Iterator[ListingEntry]:
+    ranked = []
+    for entry, date_element in entries:
+        published = datetime.min
+        if date_element:
+            try:
+                published = datetime.strptime(date_element.get_text(" ", strip=True), "%b %d, %Y")
+            except ValueError:
+                pass
+        ranked.append((published, entry))
+    for _, entry in sorted(ranked, key=lambda item: item[0], reverse=True):
+        yield entry
+
+
 def feed_entries(body: bytes) -> Iterator[ListingEntry]:
     root = ElementTree.fromstring(body)
     for entry in root.findall("./channel/item"):
@@ -92,4 +108,4 @@ def read_listing(
     source: str, url: str, parse: Callable[[bytes], Iterable[ListingEntry]]
 ) -> list[Post]:
     body, base = fetch(url)
-    return normalize_posts(source, base, parse(body))
+    return normalize_posts(source, base, parse(body))[:MAX_POSTS]

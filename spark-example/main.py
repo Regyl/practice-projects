@@ -18,7 +18,10 @@ Readers = Mapping[str, Callable[[], list[Post]]]
 
 
 def fetch_all(readers: Readers) -> Iterator[tuple[str, Future[list[Post]]]]:
-    with ThreadPoolExecutor(max_workers=12, thread_name_prefix="publisher") as executor:
+    if not readers:
+        return
+
+    with ThreadPoolExecutor(max_workers=len(readers), thread_name_prefix="publisher") as executor:
         futures = {executor.submit(read): source for source, read in readers.items()}
         for future in as_completed(futures):
             yield futures[future], future
@@ -57,8 +60,7 @@ def run(repository: PostRepository, telegram: TelegramClient | None, readers: Re
 def main() -> int:
     load_dotenv();
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check-sources", action="store_true", help="Fetch and parse publishers without writing or sending")
-    args = parser.parse_args()
+    parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
 
     # Spark's YARN ApplicationMaster waits for a context from the driver.
@@ -68,29 +70,20 @@ def main() -> int:
             from pyspark import SparkContext
 
             spark = SparkContext(appName="Unified News Reader")
-        return execute(args.check_sources)
+        return execute()
     finally:
         if spark is not None:
             spark.stop()
 
 
-def execute(check_sources: bool) -> int:
-    if check_sources:
-        failed = set()
-        for source, future in fetch_all(READERS):
-            try:
-                log.info("%s: fetched %d posts", source, len(future.result()))
-            except Exception:
-                failed.add(source)
-                log.exception("%s: source check failed", source)
-    else:
-        try:
-            telegram = configured_client()
-            with connect() as repository:
-                failed = run(repository, telegram, READERS)
-        except Exception:
-            log.exception("Batch could not run")
-            return 1
+def execute() -> int:
+    try:
+        telegram = configured_client()
+        with connect() as repository:
+            failed = run(repository, telegram, READERS)
+    except Exception:
+        log.exception("Batch could not run")
+        return 1
 
     if failed:
         log.error("Batch failed for: %s", ", ".join(sorted(failed)))
