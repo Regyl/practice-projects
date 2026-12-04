@@ -1,2 +1,4 @@
 fluent_bit_logs.jsonl
 .venv/
+.pytest_cache/
+__pycache__/
