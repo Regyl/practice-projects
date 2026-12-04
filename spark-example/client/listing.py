@@ -1,5 +1,6 @@
 """Shared transport and normalization for publisher listings."""
 
+from collections.abc import Callable, Iterable, Iterator
 from time import sleep
 from urllib.error import HTTPError, URLError
 from urllib.parse import unquote_plus, urljoin, urlsplit, urlunsplit
@@ -14,9 +15,10 @@ USER_AGENT = "YarnNewsReader/1.0"
 RETRYABLE = {408, 429, 500, 502, 503, 504}
 MAX_BYTES = 16 * 1024 * 1024
 TRACKING = {"fbclid", "gclid", "mc_cid", "mc_eid"}
+ListingEntry = tuple[str | None, str | None]
 
 
-def fetch(url):
+def fetch(url: str) -> tuple[bytes, str]:
     request = Request(url, headers={"User-Agent": USER_AGENT})
     for attempt in range(3):
         try:
@@ -36,7 +38,7 @@ def fetch(url):
         sleep(2 ** attempt)
 
 
-def normalize_url(base, href):
+def normalize_url(base: str, href: str) -> str | None:
     try:
         parts = urlsplit(urljoin(base, href.strip()))
         if parts.scheme not in {"http", "https"} or not parts.hostname or parts.username is not None:
@@ -51,7 +53,7 @@ def normalize_url(base, href):
         return None
 
 
-def normalize_posts(source, base, entries):
+def normalize_posts(source: str, base: str, entries: Iterable[ListingEntry]) -> list[Post]:
     posts = {}
     for href, title in entries:
         if not href or not title:
@@ -65,16 +67,16 @@ def normalize_posts(source, base, entries):
     return list(posts.values())
 
 
-def page(body):
+def page(body: bytes) -> BeautifulSoup:
     return BeautifulSoup(body, "html.parser")
 
 
-def links(document, selector):
+def links(document: BeautifulSoup, selector: str) -> Iterator[ListingEntry]:
     for anchor in document.select(selector):
         yield anchor.get("href"), anchor.get_text(" ", strip=True)
 
 
-def feed_entries(body):
+def feed_entries(body: bytes) -> Iterator[ListingEntry]:
     root = ElementTree.fromstring(body)
     for entry in root.findall("./channel/item"):
         yield entry.findtext("link"), entry.findtext("title")
@@ -86,6 +88,8 @@ def feed_entries(body):
                 break
 
 
-def read_listing(source, url, parse):
+def read_listing(
+    source: str, url: str, parse: Callable[[bytes], Iterable[ListingEntry]]
+) -> list[Post]:
     body, base = fetch(url)
     return normalize_posts(source, base, parse(body))

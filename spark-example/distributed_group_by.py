@@ -10,7 +10,7 @@ HOSTS = ("erbox-1", "erbox-2", "erbox-3")
 log = logging.getLogger(__name__)
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "input_path",

@@ -1,14 +1,21 @@
 """Cassandra storage for posts and delivery state."""
 
+from __future__ import annotations
+
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from os import environ
+from typing import TYPE_CHECKING
 
 from model.post import Post
 
+if TYPE_CHECKING:
+    from cassandra.cluster import Session
+
 
 @contextmanager
-def connect():
+def connect() -> Iterator[PostRepository]:
     from cassandra import ConsistencyLevel
     from cassandra.auth import PlainTextAuthProvider
     from cassandra.cluster import EXEC_PROFILE_DEFAULT, Cluster, ExecutionProfile
@@ -32,7 +39,7 @@ def connect():
 
 
 class PostRepository:
-    def __init__(self, session):
+    def __init__(self, session: Session) -> None:
         self.session = session
         self.lookup = session.prepare("SELECT DISTINCT initialized, source FROM posts WHERE source = ?")
         self.insert = session.prepare(
@@ -47,7 +54,7 @@ class PostRepository:
             "UPDATE posts SET notification_state = 'sent' WHERE source = ? AND url = ?"
         )
 
-    def save(self, source, posts):
+    def save(self, source: str, posts: Iterable[Post]) -> int:
         row = self.session.execute(self.lookup, (source,)).one()
         initialized = bool(row and row.initialized)
         state = "pending" if initialized else "baseline"
@@ -62,11 +69,11 @@ class PostRepository:
             self.session.execute(self.initialize, (source,))
         return added
 
-    def pending(self, source):
+    def pending(self, source: str) -> Iterator[Post]:
         statement = self.select_pending.bind((source,))
         statement.fetch_size = 100
         for row in self.session.execute(statement):
             yield Post(source, row.url, row.title)
 
-    def mark_sent(self, post):
+    def mark_sent(self, post: Post) -> None:
         self.session.execute(self.sent, (post.source, post.url))

@@ -1,3 +1,5 @@
+from types import ModuleType
+
 import pytest
 
 from client import (
@@ -24,7 +26,7 @@ CASES = [
 
 
 @pytest.mark.parametrize(("reader", "body", "url"), CASES, ids=[case[0].SOURCE for case in CASES])
-def test_reader(monkeypatch, reader, body, url):
+def test_reader(monkeypatch: pytest.MonkeyPatch, reader: ModuleType, body: str | bytes, url: str) -> None:
     body = body.encode() if isinstance(body, str) else body
     monkeypatch.setattr("client.listing.fetch", lambda address: (body, address))
 
@@ -37,7 +39,7 @@ def test_reader(monkeypatch, reader, body, url):
 
 
 @pytest.mark.parametrize("source", READERS)
-def test_empty_listing_fails(monkeypatch, source):
+def test_empty_listing_fails(monkeypatch: pytest.MonkeyPatch, source: str) -> None:
     monkeypatch.setattr("client.listing.fetch", lambda url: (b"<empty/>", url))
     with pytest.raises(ValueError, match="no usable posts"):
         READERS[source]()

@@ -2,26 +2,29 @@
 
 import argparse
 import logging
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from collections.abc import Callable, Iterator, Mapping
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from os import environ
 from dotenv import load_dotenv
 
 from client import READERS
-from client.telegram import configured_client
+from client.telegram import TelegramClient, configured_client
 from exception.telegram import TelegramRateLimitError
-from repository.posts import connect
+from model.post import Post
+from repository.posts import PostRepository, connect
 
 log = logging.getLogger(__name__)
+Readers = Mapping[str, Callable[[], list[Post]]]
 
 
-def fetch_all(readers):
+def fetch_all(readers: Readers) -> Iterator[tuple[str, Future[list[Post]]]]:
     with ThreadPoolExecutor(max_workers=12, thread_name_prefix="publisher") as executor:
         futures = {executor.submit(read): source for source, read in readers.items()}
         for future in as_completed(futures):
             yield futures[future], future
 
 
-def run(repository, telegram, readers):
+def run(repository: PostRepository, telegram: TelegramClient | None, readers: Readers) -> set[str]:
     failed = set()
     for source, future in fetch_all(readers):
         try:
@@ -48,7 +51,7 @@ def run(repository, telegram, readers):
     return failed
 
 
-def main():
+def main() -> int:
     load_dotenv();
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check-sources", action="store_true", help="Fetch and parse publishers without writing or sending")
@@ -68,7 +71,7 @@ def main():
             spark.stop()
 
 
-def execute(check_sources):
+def execute(check_sources: bool) -> int:
     if check_sources:
         failed = set()
         for source, future in fetch_all(READERS):

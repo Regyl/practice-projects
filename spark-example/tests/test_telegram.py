@@ -1,6 +1,8 @@
 import io
 import json
+from typing import NoReturn
 from urllib.error import HTTPError, URLError
+from urllib.request import Request
 
 import pytest
 
@@ -11,12 +13,12 @@ from model.post import Post
 POST = Post("A source", "https://example.com/post", "A title")
 
 
-def test_rate_limit_then_success(monkeypatch):
+def test_rate_limit_then_success(monkeypatch: pytest.MonkeyPatch) -> None:
     requests = []
     waited = []
     body = io.BytesIO(b'{"ok": false, "parameters": {"retry_after": 2}}')
 
-    def endpoint(request, timeout):
+    def endpoint(request: Request, timeout: float) -> io.BytesIO:
         requests.append(json.loads(request.data))
         if len(requests) == 1:
             raise HTTPError(request.full_url, 429, "Rate limited", {}, body)
@@ -37,7 +39,7 @@ def test_rate_limit_then_success(monkeypatch):
     assert "parse_mode" not in requests[0]
 
 
-def test_long_rate_limit_defers_delivery(monkeypatch):
+def test_long_rate_limit_defers_delivery(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(TelegramClient, "_request", staticmethod(
         lambda request: (429, {"parameters": {"retry_after": 90}})
     ))
@@ -45,8 +47,8 @@ def test_long_rate_limit_defers_delivery(monkeypatch):
         TelegramClient("test-token", "test-chat").send(POST)
 
 
-def test_transport_error_does_not_expose_token(monkeypatch):
-    def endpoint(request, timeout):
+def test_transport_error_does_not_expose_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    def endpoint(request: Request, timeout: float) -> NoReturn:
         raise URLError(request.full_url)
 
     monkeypatch.setattr("client.telegram.urlopen", endpoint)
@@ -56,7 +58,7 @@ def test_transport_error_does_not_expose_token(monkeypatch):
     assert raised.value.__suppress_context__
 
 
-def test_preflight_config(monkeypatch):
+def test_preflight_config(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
     monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
     assert configured_client() is None

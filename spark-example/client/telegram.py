@@ -1,18 +1,31 @@
 """Telegram Bot API delivery with bounded rate-limit retries."""
 
+from __future__ import annotations
+
 import json
 from os import environ
 from time import sleep
+from typing import TypedDict
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from exception.telegram import TelegramDeliveryError, TelegramRateLimitError
+from model.post import Post
 
 MAX_RATE_LIMIT_WAIT = 30
 MAX_MESSAGE_LENGTH = 4096
 
 
-def configured_client():
+class _RetryParameters(TypedDict, total=False):
+    retry_after: int
+
+
+class _TelegramResponse(TypedDict, total=False):
+    ok: bool
+    parameters: _RetryParameters
+
+
+def configured_client() -> TelegramClient | None:
     token = environ.get("TELEGRAM_BOT_TOKEN")
     chat_id = environ.get("TELEGRAM_CHAT_ID")
     if bool(token) != bool(chat_id):
@@ -21,11 +34,11 @@ def configured_client():
 
 
 class TelegramClient:
-    def __init__(self, token, chat_id, api_root="https://api.telegram.org"):
+    def __init__(self, token: str, chat_id: str, api_root: str = "https://api.telegram.org") -> None:
         self.endpoint = f"{api_root}/bot{token}/sendMessage"
         self.chat_id = chat_id
 
-    def send(self, post):
+    def send(self, post: Post) -> None:
         available = MAX_MESSAGE_LENGTH - len(post.source) - len(post.url) - 2
         if available < 1:
             raise TelegramDeliveryError("Post URL exceeds Telegram message limit")
@@ -56,7 +69,7 @@ class TelegramClient:
                 raise TelegramDeliveryError("Telegram delivery could not be confirmed") from None
 
     @staticmethod
-    def _request(request):
+    def _request(request: Request) -> tuple[int, _TelegramResponse]:
         try:
             with urlopen(request, timeout=15) as response:
                 return response.status, json.load(response)

@@ -1,12 +1,14 @@
+from collections.abc import Iterator
 from urllib.parse import urlsplit, urlunsplit
 
-from client.listing import feed_entries, read_listing
+from client.listing import ListingEntry, feed_entries, read_listing
+from model.post import Post
 
 SOURCE = "Netflix TechBlog"
 URL = "https://netflixtechblog.com/feed"
 
 
-def parse(body):
+def parse(body: bytes) -> Iterator[ListingEntry]:
     for href, title in feed_entries(body):
         if href:
             url = urlsplit(href)
@@ -15,5 +17,5 @@ def parse(body):
         yield href, title
 
 
-def read():
+def read() -> list[Post]:
     return read_listing(SOURCE, URL, parse)
