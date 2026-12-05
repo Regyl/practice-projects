@@ -11,6 +11,8 @@ requires-python = ">=3.10"
 dependencies = [
     "beautifulsoup4==4.15.0",
     "cassandra-driver==3.30.1",
+    "dotenv==0.9.9",
+    "python-dotenv==1.2.4",
 ]
 
 [project.optional-dependencies]
@@ -23,8 +25,6 @@ dev = [
     "Pygments==2.21.0",
     "pyspark==4.3.0",
     "pytest==9.2.0",
-    "dotenv==0.9.9",
-    "python-dotenv==1.2.4",
 ]
 
 [tool.setuptools]

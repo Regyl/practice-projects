@@ -5,3 +5,5 @@ __pycache__/
 .env
 build/
 spark_news_reader.egg-info/
+spark_news_reader/
+dist/

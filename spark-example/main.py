@@ -5,6 +5,7 @@ import logging
 from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from os import environ
+from pathlib import Path
 from dotenv import load_dotenv
 
 from client import READERS
@@ -58,7 +59,10 @@ def run(repository: PostRepository, telegram: TelegramClient | None, readers: Re
 
 
 def main() -> int:
-    load_dotenv();
+    if "PYSPARK_GATEWAY_PORT" in environ and Path(".env").is_file():
+        load_dotenv(Path(".env").resolve())
+    else:
+        load_dotenv()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
