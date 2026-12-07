@@ -7,41 +7,36 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZipFile
 
 from airflow.sdk import DAG, task
 
 PROJECT_ROOT = Path("/opt/spark-jobs/news-reader")
 SPARK_SUBMIT = Path("/usr/local/bin/spark-submit")
-PACKAGES = ("client", "exception", "model", "repository")
 log = logging.getLogger(__name__)
 
 
 def submit_news_reader(project_root: Path, spark_submit: Path) -> None:
-    entry_point = project_root / "main.py"
+    egg = project_root / "news_reader.egg"
     dotenv = project_root / ".env"
-    package_inits = [project_root / package / "__init__.py" for package in PACKAGES]
 
-    for path in [entry_point, dotenv, *package_inits]:
+    for path in (egg, dotenv):
         if not path.is_file() or not os.access(path, os.R_OK):
             raise RuntimeError(f"Expected a readable file at {path}")
-    if entry_point.stat().st_size == 0:
-        raise RuntimeError(f"Expected a nonempty entry point at {entry_point}")
     if not spark_submit.is_file() or not os.access(spark_submit, os.X_OK):
         raise RuntimeError(f"Expected an executable Spark launcher at {spark_submit}")
 
     with TemporaryDirectory(prefix="spark-news-reader-") as directory:
         stage = Path(directory)
-        archive_path = stage / "news_reader.zip"
-        with ZipFile(archive_path, "w", ZIP_DEFLATED) as archive:
-            for package in PACKAGES:
-                for source in sorted((project_root / package).rglob("*.py")):
-                    if source.is_file():
-                        archive.write(source, source.relative_to(project_root))
-
-        staged_entry_point = stage / entry_point.name
+        staged_egg = stage / egg.name
+        staged_entry_point = stage / "main.py"
         staged_dotenv = stage / dotenv.name
-        shutil.copyfile(entry_point, staged_entry_point)
+        shutil.copyfile(egg, staged_egg)
+        with ZipFile(staged_egg) as archive:
+            script = archive.read("main.py")
+        if not script:
+            raise RuntimeError(f"Expected a nonempty main.py in {egg}")
+        staged_entry_point.write_bytes(script)
         shutil.copyfile(dotenv, staged_dotenv)
         staged_dotenv.chmod(0o600)
 
@@ -50,7 +45,7 @@ def submit_news_reader(project_root: Path, spark_submit: Path) -> None:
             "--master", "yarn",
             "--deploy-mode", "cluster",
             "--conf", "spark.yarn.submit.waitAppCompletion=true",
-            "--py-files", str(archive_path),
+            "--py-files", str(staged_egg),
             "--files", str(staged_dotenv),
             str(staged_entry_point),
         ]
